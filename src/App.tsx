@@ -59,7 +59,9 @@ import {
   Sun,
   Moon,
   CheckCircle,
-  Bell
+  Bell,
+  Ship,
+  TrainFront
 } from 'lucide-react';
 import { 
   BrowserRouter as Router, 
@@ -1805,6 +1807,63 @@ const AlertsErrorsPage = () => {
   );
 };
 
+const TransportStats = () => {
+  const [stats, setStats] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const res = await api.get('/stats/transport');
+        setStats(res.data);
+      } catch (err) {
+        console.error('Failed to fetch transport stats:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchStats();
+  }, []);
+
+  if (loading) return <div className="h-48 flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-500"></div></div>;
+
+  const total = stats.reduce((acc, curr) => acc + curr.count, 0) || 1;
+  const methods = [
+    { type: 'Ship', icon: Ship, color: '#0ea5e9' },
+    { type: 'Rail', icon: TrainFront, color: '#f59e0b' },
+    { type: 'Road', icon: Truck, color: '#10b981' },
+  ];
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+      {methods.map(m => {
+        const data = stats.find(s => s.Route_Type === m.type);
+        const count = data ? data.count : 0;
+        
+        return (
+          <Card key={m.type} className="p-4 border-slate-800 bg-slate-900/40 relative overflow-hidden group">
+            <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+              <m.icon className="w-16 h-16" style={{ color: m.color }} />
+            </div>
+            <div className="relative z-10">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="p-2 rounded-lg" style={{ backgroundColor: `${m.color}22` }}>
+                  <m.icon className="w-5 h-5" style={{ color: m.color }} />
+                </div>
+                <span className="text-sm font-bold text-slate-400 uppercase tracking-wider">{m.type} Transport</span>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-black text-white">{count}</span>
+                <span className="text-xs text-slate-500 font-medium">Logistics Batches</span>
+              </div>
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+};
+
 const Dashboard = () => {
   const [stats, setStats] = useState<any>({ counts: {}, growth: {}, inventory: [] });
   const [alerts, setAlerts] = useState<any>({ stockAlerts: [], storageAlerts: [] });
@@ -1971,28 +2030,31 @@ const CrudePurchasePage = () => (
 );
 
 const TransportationPage = () => (
-  <DataPage 
-    title="Transportation Log"
-    description="Track vehicle movements and route types"
-    endpoint="/transportation_log"
-    idField="Transit_ID"
-    icon={Truck}
-    workflowStage="transport"
-    prefix="T"
-    prevPrefix="C"
-    prevIdField="Purchase_ID"
-    fields={[
-      { name: 'Transit_ID', label: 'Transit ID', type: 'text' },
-      { name: 'Vehicle_ID', label: 'Vehicle ID', type: 'select', prefix: 'V', useWorkflowIds: true },
-      { name: 'Driver_ID', label: 'Driver ID', type: 'select', prefix: 'D', useWorkflowIds: true },
-      { name: 'Quantity', label: 'Quantity', type: 'number' },
-      { name: 'Route_Type', label: 'Route Type', type: 'select', options: ['Ship', 'Rail', 'Road'] },
-      { name: 'Departure_Time', label: 'Departure', type: 'datetime-local' },
-      { name: 'Arrival_Time', label: 'Arrival', type: 'datetime-local' },
-      { name: 'Fuel_Quality', label: 'Quality', type: 'text' },
-      { name: 'Purchase_ID', label: 'Purchase ID', type: 'text' },
-    ]}
-  />
+  <>
+    <TransportStats />
+    <DataPage 
+      title="Transportation Log"
+      description="Track vehicle movements and route types"
+      endpoint="/transportation_log"
+      idField="Transit_ID"
+      icon={Truck}
+      workflowStage="transport"
+      prefix="T"
+      prevPrefix="C"
+      prevIdField="Purchase_ID"
+      fields={[
+        { name: 'Transit_ID', label: 'Transit ID', type: 'text' },
+        { name: 'Vehicle_ID', label: 'Vehicle ID', type: 'select', prefix: 'V', useWorkflowIds: true },
+        { name: 'Driver_ID', label: 'Driver ID', type: 'select', prefix: 'D', useWorkflowIds: true },
+        { name: 'Quantity', label: 'Quantity', type: 'number' },
+        { name: 'Route_Type', label: 'Route Type', type: 'select', options: ['Ship', 'Rail', 'Road'] },
+        { name: 'Departure_Time', label: 'Departure', type: 'datetime-local' },
+        { name: 'Arrival_Time', label: 'Arrival', type: 'datetime-local' },
+        { name: 'Fuel_Quality', label: 'Quality', type: 'select', options: ['1 (Poor)', '2 (Fair)', '3 (Good)', '4 (Very Good)', '5 (High)'] },
+        { name: 'Purchase_ID', label: 'Purchase ID', type: 'text' },
+      ]}
+    />
+  </>
 );
 
 const StoragePage = () => (
@@ -2053,7 +2115,7 @@ const DistributionPage = () => (
       { name: 'Distribution_ID', label: 'Dist. ID', type: 'text' },
       { name: 'Dispatch_Volume', label: 'Dispatch Vol', type: 'number' },
       { name: 'Delivery_Status', label: 'Status', type: 'select', options: ['P(Pending)', 'D(Departed)', 'T(Transit)', 'C(Completed)'] },
-      { name: 'Adulteration_Test_Result', label: 'Test Result', type: 'text' },
+      { name: 'Adulteration_Test_Result', label: 'Test Result', type: 'select', options: ['Pass', 'Fail', 'Inconclusive'] },
       { name: 'Final_Consumer_Hash', label: 'Consumer Hash', type: 'text' },
       { name: 'Refine_ID', label: 'Refine ID', type: 'text' },
     ]}

@@ -197,6 +197,9 @@ const createCRUDRoutes = (tableName: string, idField: string) => {
       if (parent?.[0]?.Purchased_Date && new Date(data.Departure_Time) < new Date(parent[0].Purchased_Date)) {
         return res.status(400).json({ error: `Invalid Date: Departure (${data.Departure_Time}) cannot be earlier than Purchase Date (${parent[0].Purchased_Date}).` });
       }
+      if (data.Arrival_Time && new Date(data.Arrival_Time) < new Date(data.Departure_Time)) {
+        return res.status(400).json({ error: `Invalid Date: Arrival (${data.Arrival_Time}) cannot be earlier than Departure (${data.Departure_Time}).` });
+      }
     }
     
     // Date Sequence Validation: Storage must be after Transportation
@@ -224,6 +227,41 @@ const createCRUDRoutes = (tableName: string, idField: string) => {
         WHERE d.Distribution_ID = ?`, [data.Distribution_ID]);
       if (parent?.[0]?.Refining_Date && new Date(data.Report_Date) < new Date(parent[0].Refining_Date)) {
         return res.status(400).json({ error: `Invalid Date: Compliance Report (${data.Report_Date}) cannot be earlier than Refining Date (${parent[0].Refining_Date}).` });
+      }
+    }
+
+    // Volume Conservation Validation
+    if (tableName === 'Transportation_Log' && data.Purchase_ID && data.Quantity !== undefined) {
+      const parent: any = await query('SELECT Volume FROM Crude_Purchase WHERE Purchase_ID = ?', [data.Purchase_ID]);
+      if (parent?.[0]?.Volume !== undefined && Number(data.Quantity) > Number(parent[0].Volume)) {
+        return res.status(400).json({ error: `Volume Violation: Transportation Quantity (${data.Quantity}) exceeds Purchased Volume (${parent[0].Volume}).` });
+      }
+    }
+    if (tableName === 'Storage_Batch' && data.Transit_ID && data.Current_Capacity !== undefined) {
+      const parent: any = await query('SELECT Quantity FROM Transportation_Log WHERE Transit_ID = ?', [data.Transit_ID]);
+      if (parent?.[0]?.Quantity !== undefined && Number(data.Current_Capacity) > Number(parent[0].Quantity)) {
+        return res.status(400).json({ error: `Volume Violation: Storage Capacity (${data.Current_Capacity}) exceeds Transportation Quantity (${parent[0].Quantity}).` });
+      }
+    }
+    if (tableName === 'Refining_Process' && data.Batch_ID && data.Input_Volume !== undefined) {
+      const parent: any = await query('SELECT Current_Capacity FROM Storage_Batch WHERE Batch_ID = ?', [data.Batch_ID]);
+      if (parent?.[0]?.Current_Capacity !== undefined && Number(data.Input_Volume) > Number(parent[0].Current_Capacity)) {
+        return res.status(400).json({ error: `Volume Violation: Refining Input (${data.Input_Volume}) exceeds Storage Capacity (${parent[0].Current_Capacity}).` });
+      }
+      if (data.Output_Volume !== undefined && Number(data.Output_Volume) > Number(data.Input_Volume)) {
+        return res.status(400).json({ error: `Volume Violation: Refining Output (${data.Output_Volume}) cannot exceed Input (${data.Input_Volume}).` });
+      }
+    }
+    if (tableName === 'Distribution' && data.Refine_ID && data.Dispatch_Volume !== undefined) {
+      const parent: any = await query('SELECT Output_Volume FROM Refining_Process WHERE Refine_ID = ?', [data.Refine_ID]);
+      if (parent?.[0]?.Output_Volume !== undefined && Number(data.Dispatch_Volume) > Number(parent[0].Output_Volume)) {
+        return res.status(400).json({ error: `Volume Violation: Dispatch Volume (${data.Dispatch_Volume}) exceeds Refined Output (${parent[0].Output_Volume}).` });
+      }
+    }
+    if (tableName === 'Retail' && data.Distribution_ID && data.Receive_Volume !== undefined) {
+      const parent: any = await query('SELECT Dispatch_Volume FROM Distribution WHERE Distribution_ID = ?', [data.Distribution_ID]);
+      if (parent?.[0]?.Dispatch_Volume !== undefined && Number(data.Receive_Volume) > Number(parent[0].Dispatch_Volume)) {
+        return res.status(400).json({ error: `Volume Violation: Received Volume (${data.Receive_Volume}) exceeds Dispatch Volume (${parent[0].Dispatch_Volume}).` });
       }
     }
 
@@ -287,6 +325,9 @@ const createCRUDRoutes = (tableName: string, idField: string) => {
       if (parent?.[0]?.Purchased_Date && new Date(data.Departure_Time) < new Date(parent[0].Purchased_Date)) {
         return res.status(400).json({ error: `Invalid Date: Departure (${data.Departure_Time}) cannot be earlier than Purchase Date (${parent[0].Purchased_Date}).` });
       }
+      if (data.Arrival_Time && new Date(data.Arrival_Time) < new Date(data.Departure_Time)) {
+        return res.status(400).json({ error: `Invalid Date: Arrival (${data.Arrival_Time}) cannot be earlier than Departure (${data.Departure_Time}).` });
+      }
     }
     
     // Date Sequence Validation: Storage must be after Transportation
@@ -314,6 +355,41 @@ const createCRUDRoutes = (tableName: string, idField: string) => {
         WHERE d.Distribution_ID = ?`, [data.Distribution_ID]);
       if (parent?.[0]?.Refining_Date && new Date(data.Report_Date) < new Date(parent[0].Refining_Date)) {
         return res.status(400).json({ error: `Invalid Date: Compliance Report (${data.Report_Date}) cannot be earlier than Refining Date (${parent[0].Refining_Date}).` });
+      }
+    }
+
+    // Volume Conservation Validation
+    if (tableName === 'Transportation_Log' && data.Purchase_ID && data.Quantity !== undefined) {
+      const parent: any = await query('SELECT Volume FROM Crude_Purchase WHERE Purchase_ID = ?', [data.Purchase_ID]);
+      if (parent?.[0]?.Volume !== undefined && Number(data.Quantity) > Number(parent[0].Volume)) {
+        return res.status(400).json({ error: `Volume Violation: Transportation Quantity (${data.Quantity}) exceeds Purchased Volume (${parent[0].Volume}).` });
+      }
+    }
+    if (tableName === 'Storage_Batch' && data.Transit_ID && data.Current_Capacity !== undefined) {
+      const parent: any = await query('SELECT Quantity FROM Transportation_Log WHERE Transit_ID = ?', [data.Transit_ID]);
+      if (parent?.[0]?.Quantity !== undefined && Number(data.Current_Capacity) > Number(parent[0].Quantity)) {
+        return res.status(400).json({ error: `Volume Violation: Storage Capacity (${data.Current_Capacity}) exceeds Transportation Quantity (${parent[0].Quantity}).` });
+      }
+    }
+    if (tableName === 'Refining_Process' && data.Batch_ID && data.Input_Volume !== undefined) {
+      const parent: any = await query('SELECT Current_Capacity FROM Storage_Batch WHERE Batch_ID = ?', [data.Batch_ID]);
+      if (parent?.[0]?.Current_Capacity !== undefined && Number(data.Input_Volume) > Number(parent[0].Current_Capacity)) {
+        return res.status(400).json({ error: `Volume Violation: Refining Input (${data.Input_Volume}) exceeds Storage Capacity (${parent[0].Current_Capacity}).` });
+      }
+      if (data.Output_Volume !== undefined && Number(data.Output_Volume) > Number(data.Input_Volume)) {
+        return res.status(400).json({ error: `Volume Violation: Refining Output (${data.Output_Volume}) cannot exceed Input (${data.Input_Volume}).` });
+      }
+    }
+    if (tableName === 'Distribution' && data.Refine_ID && data.Dispatch_Volume !== undefined) {
+      const parent: any = await query('SELECT Output_Volume FROM Refining_Process WHERE Refine_ID = ?', [data.Refine_ID]);
+      if (parent?.[0]?.Output_Volume !== undefined && Number(data.Dispatch_Volume) > Number(parent[0].Output_Volume)) {
+        return res.status(400).json({ error: `Volume Violation: Dispatch Volume (${data.Dispatch_Volume}) exceeds Refined Output (${parent[0].Output_Volume}).` });
+      }
+    }
+    if (tableName === 'Retail' && data.Distribution_ID && data.Receive_Volume !== undefined) {
+      const parent: any = await query('SELECT Dispatch_Volume FROM Distribution WHERE Distribution_ID = ?', [data.Distribution_ID]);
+      if (parent?.[0]?.Dispatch_Volume !== undefined && Number(data.Receive_Volume) > Number(parent[0].Dispatch_Volume)) {
+        return res.status(400).json({ error: `Volume Violation: Received Volume (${data.Receive_Volume}) exceeds Dispatch Volume (${parent[0].Dispatch_Volume}).` });
       }
     }
 
@@ -845,6 +921,20 @@ app.get('/api/pipeline_status', authenticateToken, async (req, res) => {
     res.json(results);
   } catch (err: any) {
     console.error('Pipeline status error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get Transportation Statistics
+app.get('/api/stats/transport', authenticateToken, async (req, res) => {
+  try {
+    const stats = await query(`
+      SELECT Route_Type, COUNT(*) as count 
+      FROM Transportation_Log 
+      GROUP BY Route_Type
+    `);
+    res.json(stats);
+  } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
