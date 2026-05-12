@@ -204,9 +204,10 @@ const createCRUDRoutes = (tableName: string, idField: string) => {
     
     // Date Sequence Validation: Storage must be after Transportation
     if (tableName === 'Storage_Batch' && data.Transit_ID && data.Last_Inspection_Date) {
-      const parent: any = await query('SELECT Departure_Time FROM Transportation_Log WHERE Transit_ID = ?', [data.Transit_ID]);
-      if (parent?.[0]?.Departure_Time && new Date(data.Last_Inspection_Date) < new Date(parent[0].Departure_Time)) {
-        return res.status(400).json({ error: `Invalid Date: Inspection (${data.Last_Inspection_Date}) cannot be earlier than Transportation Departure (${parent[0].Departure_Time}).` });
+      const parent: any = await query('SELECT Arrival_Time, Departure_Time FROM Transportation_Log WHERE Transit_ID = ?', [data.Transit_ID]);
+      const compareDate = parent?.[0]?.Arrival_Time || parent?.[0]?.Departure_Time;
+      if (compareDate && new Date(data.Last_Inspection_Date) < new Date(compareDate)) {
+        return res.status(400).json({ error: `Invalid Date: Inspection (${data.Last_Inspection_Date}) cannot be earlier than Transportation Arrival (${compareDate}).` });
       }
     }
 
@@ -332,9 +333,10 @@ const createCRUDRoutes = (tableName: string, idField: string) => {
     
     // Date Sequence Validation: Storage must be after Transportation
     if (tableName === 'Storage_Batch' && data.Transit_ID && data.Last_Inspection_Date) {
-      const parent: any = await query('SELECT Departure_Time FROM Transportation_Log WHERE Transit_ID = ?', [data.Transit_ID]);
-      if (parent?.[0]?.Departure_Time && new Date(data.Last_Inspection_Date) < new Date(parent[0].Departure_Time)) {
-        return res.status(400).json({ error: `Invalid Date: Inspection (${data.Last_Inspection_Date}) cannot be earlier than Transportation Departure (${parent[0].Departure_Time}).` });
+      const parent: any = await query('SELECT Arrival_Time, Departure_Time FROM Transportation_Log WHERE Transit_ID = ?', [data.Transit_ID]);
+      const compareDate = parent?.[0]?.Arrival_Time || parent?.[0]?.Departure_Time;
+      if (compareDate && new Date(data.Last_Inspection_Date) < new Date(compareDate)) {
+        return res.status(400).json({ error: `Invalid Date: Inspection (${data.Last_Inspection_Date}) cannot be earlier than Transportation Arrival (${compareDate}).` });
       }
     }
 
@@ -644,7 +646,7 @@ app.post('/api/alerts/reorder/:alertId/resolve', authenticateToken, async (req, 
   const { alertId } = req.params;
   
   try {
-    const now = new Date().toISOString();
+    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
     await query(
       'UPDATE Reorder_Alerts SET Alert_Status = ?, Resolved_At = ? WHERE Alert_ID = ?',
       ['RESOLVED', now, alertId]
@@ -712,7 +714,7 @@ app.post('/api/errors/snapshots/:snapshotId/correct', authenticateToken, async (
   const { correctedData, appliedBy } = req.body;
   
   try {
-    const now = new Date().toISOString();
+    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
     await query(
       `UPDATE JSON_Error_Snapshots 
       SET Corrected_Data = ?, Correction_Applied = 1, Applied_By = ?, Resolved_At = ?
@@ -828,6 +830,31 @@ app.get('/api/workflow/available-ids/:stage', authenticateToken, async (req, res
     res.json(ids);
   } catch (err: any) {
     console.error('Available IDs error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// All IDs across all stages for global reference (e.g., CO2 Emissions)
+app.get('/api/workflow/all-ids', authenticateToken, async (req, res) => {
+  try {
+    const queries = [
+      'SELECT Purchase_ID as id FROM Crude_Purchase',
+      'SELECT Transit_ID as id FROM Transportation_Log',
+      'SELECT Batch_ID as id FROM Storage_Batch',
+      'SELECT Refine_ID as id FROM Refining_Process',
+      'SELECT Distribution_ID as id FROM Distribution',
+      'SELECT Retail_ID as id FROM Retail'
+    ];
+    
+    let allIds: string[] = [];
+    for (const q of queries) {
+      const results: any = await query(q);
+      allIds = [...allIds, ...results.map((r: any) => r.id)];
+    }
+    
+    res.json(allIds);
+  } catch (err: any) {
+    console.error('All IDs error:', err);
     res.status(500).json({ error: err.message });
   }
 });

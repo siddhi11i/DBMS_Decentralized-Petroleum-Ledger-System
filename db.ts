@@ -157,7 +157,7 @@ export async function initializeDatabase() {
       )`,
       // CO2_Emissions
       `CREATE TABLE IF NOT EXISTS CO2_Emissions (
-        Emission_ID ${isUsingMysql ? 'VARCHAR(255)' : 'TEXT'} PRIMARY KEY,
+        Emission_ID ${isUsingMysql ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT'},
         Source_Type ${isUsingMysql ? 'VARCHAR(255)' : 'TEXT'} NOT NULL,
         Emission_Amount ${isUsingMysql ? 'DOUBLE' : 'REAL'} NOT NULL,
         Measurement_Date ${isUsingMysql ? 'VARCHAR(255)' : 'TEXT'} NOT NULL,

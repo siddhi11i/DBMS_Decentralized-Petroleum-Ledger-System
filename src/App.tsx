@@ -337,6 +337,10 @@ const DataPage = ({
       api.get(`/workflow/available-ids/${workflowStage}`)
          .then(res => setAvailableIds(Array.isArray(res.data) ? res.data : []))
          .catch(err => console.error('Failed to fetch available workflow IDs', err));
+    } else if (fields.some(f => f.useAllIds)) {
+      api.get(`/workflow/all-ids`)
+         .then(res => setAvailableIds(Array.isArray(res.data) ? res.data : []))
+         .catch(err => console.error('Failed to fetch all IDs', err));
     }
   }, [endpoint, workflowStage]);
 
@@ -527,7 +531,7 @@ const DataPage = ({
                       className="border-0 focus:ring-0 rounded-none bg-transparent cursor-not-allowed text-slate-400 pl-3"
                     />
                   </div>
-                ) : f.options || f.useWorkflowIds ? (
+                ) : f.options || f.useWorkflowIds || f.useAllIds ? (
                   <div className="flex bg-slate-900/50 border border-slate-700/50 rounded-lg overflow-hidden">
                     {f.prefix && (
                       <div className="bg-slate-800/50 text-slate-400 font-bold px-4 py-2 border-r border-slate-700/50 flex items-center justify-center min-w-[3rem]">
@@ -540,7 +544,7 @@ const DataPage = ({
                       onChange={e => setFormData({...formData, [f.name]: (f.prefix || '') + e.target.value})}
                     >
                       <option value="" className="bg-slate-900">— Select —</option>
-                      {(f.useWorkflowIds ? availableIds.map(id => id.replace(prevPrefix || '', '').replace(prefix || '', '')) : f.options).map(opt => (
+                      {(f.useAllIds || f.useWorkflowIds ? availableIds.map(id => id.replace(prevPrefix || '', '').replace(prefix || '', '')) : f.options).map(opt => (
                         <option key={opt} value={opt} className="bg-slate-900">{opt}</option>
                       ))}
                     </select>
@@ -2086,7 +2090,7 @@ const RefiningPage = () => (
     idField="Refine_ID"
     icon={Factory}
     workflowStage="refining"
-    prefix="R"
+    prefix="RF"
     prevPrefix="S"
     prevIdField="Batch_ID"
     fields={[
@@ -2130,7 +2134,7 @@ const RetailPage = () => (
     idField="Retail_ID"
     icon={Store}
     workflowStage="retail"
-    prefix="P"
+    prefix="R"
     prevPrefix="D"
     prevIdField="Distribution_ID"
     fields={[
@@ -2151,12 +2155,11 @@ const EmissionsPage = () => (
     idField="Emission_ID"
     icon={Leaf}
     fields={[
-      { name: 'Emission_ID', label: 'Emission ID', type: 'text' },
       { name: 'Source_Type', label: 'Source Type', type: 'select', options: ['Transportation', 'Refining', 'Storage', 'Retail'] },
       { name: 'Emission_Amount', label: 'Amount (kg CO2)', type: 'number' },
       { name: 'Measurement_Date', label: 'Date', type: 'date' },
       { name: 'Location', label: 'Location', type: 'text' },
-      { name: 'Reference_ID', label: 'Reference ID', type: 'text' },
+      { name: 'Reference_ID', label: 'Reference ID', type: 'text', useAllIds: true },
     ]}
   />
 );

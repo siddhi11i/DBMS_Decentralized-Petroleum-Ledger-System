@@ -1,0 +1,13 @@
+SET FOREIGN_KEY_CHECKS = 0;
+TRUNCATE TABLE Crude_Purchase;
+TRUNCATE TABLE Transportation_Log;
+TRUNCATE TABLE Storage_Batch;
+TRUNCATE TABLE Refining_Process;
+TRUNCATE TABLE Distribution;
+TRUNCATE TABLE Retail;
+TRUNCATE TABLE CO2_Emissions;
+TRUNCATE TABLE Environmental_Compliance_Report;
+TRUNCATE TABLE Reorder_Alerts;
+TRUNCATE TABLE JSON_Error_Snapshots;
+TRUNCATE TABLE Transaction_Ledger;
+SET FOREIGN_KEY_CHECKS = 1;
