@@ -98,6 +98,15 @@ app.post('/api/register', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/login
+ * Authenticates an existing user.
+ * - Looks up the user by username in the Users table
+ * - Compares the submitted password against the bcrypt hash stored in DB
+ * - Optionally validates that the submitted role matches the user's assigned role
+ *   (prevents a RETAIL_MANAGER from logging in as an ADMIN)
+ * - On success, returns a signed JWT token valid for 24 hours
+ */
 app.post('/api/login', async (req, res) => {
   const { username, password, role } = req.body;
   try {
@@ -120,6 +129,15 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/forgot-password
+ * Simple password reset endpoint (no OTP in this flow).
+ * - Accepts a username and a new plain-text password
+ * - Verifies the user exists in the database
+ * - Hashes the new password with bcrypt (10 salt rounds)
+ * - Updates the stored password_hash in the Users table
+ * NOTE: In production, this should require OTP or email verification
+ */
 app.post('/api/forgot-password', async (req, res) => {
   const { username, newPassword } = req.body;
   if (!username || !newPassword) {
@@ -143,7 +161,28 @@ app.post('/api/forgot-password', async (req, res) => {
 
 // --- CRUD Routes ---
 
-// Generic CRUD helper generator
+/**
+ * createCRUDRoutes()
+ * ------------------
+ * Factory function that generates GET and POST/PUT REST endpoints
+ * for any given database table. Called once per supply chain entity.
+ *
+ * Generated routes:
+ *   GET  /api/{tableName}       → Fetch all records from the table
+ *   POST /api/{tableName}       → Insert a new record (with full validation)
+ *   PUT  /api/{tableName}/:id   → Update an existing record (with validation)
+ *
+ * Built-in features for every route:
+ *   - Role-Based Access Control (RBAC) via checkRole()
+ *   - Negative value prevention
+ *   - Cross-stage date sequence validation (e.g., arrival must be after departure)
+ *   - Volume conservation validation (e.g., can't transport more than purchased)
+ *   - Automatic ledger logging via logToLedger() after every write
+ *   - Human-readable foreign key error messages
+ *
+ * @param tableName  - Exact MySQL table name (e.g. 'Crude_Purchase')
+ * @param idField    - Primary key column name (e.g. 'Purchase_ID')
+ */
 const createCRUDRoutes = (tableName: string, idField: string) => {
   const roleMapping: Record<string, string> = {
     'Crude_Purchase': 'CRUDE_MANAGER',
@@ -180,13 +219,16 @@ const createCRUDRoutes = (tableName: string, idField: string) => {
   app.post(`/api/${tableName.toLowerCase()}`, authenticateToken, checkRole, async (req, res) => {
     const data = req.body;
 
-    // Backend Validation: Prevent negative values for volumes/amounts
+    // VALIDATION: Reject any negative numeric values across all fields.
+    // Prevents invalid entries like negative volumes or prices.
     for (const key in data) {
       if (typeof data[key] === 'number' && data[key] < 0) {
         return res.status(400).json({ error: `Value for ${key} cannot be negative.` });
       }
     }
-    
+
+    // AUTO-COMPUTE: Calculate refining throughput efficiency as a percentage.
+    // Formula: (Output / Input) * 100  — stored for analytics and compliance.
     if (tableName === 'Refining_Process' && data.Input_Volume && data.Output_Volume) {
       data.Throughput_Efficiency = (data.Output_Volume / data.Input_Volume) * 100;
     }
@@ -284,7 +326,9 @@ const createCRUDRoutes = (tableName: string, idField: string) => {
         performedBy: req.user?.username || 'SYSTEM'
       });
       
-      // Check for reorder alerts on Storage_Batch
+      // AUTO-REORDER TRIGGER: After every Storage_Batch insert, check
+      // if the tank's capacity has fallen below the 500L threshold.
+      // If so, automatically create a PENDING alert in Reorder_Alerts.
       if (tableName === 'Storage_Batch') {
         await checkAndCreateReorderAlert(data.Batch_ID);
       }
@@ -436,7 +480,15 @@ createCRUDRoutes('Retail', 'Retail_ID');
 createCRUDRoutes('CO2_Emissions', 'Emission_ID');
 createCRUDRoutes('Environmental_Compliance_Report', 'Report_ID');
 
-// Environmental Compliance Report Generation
+/**
+ * POST /api/compliance-report/generate
+ * Generates a full Environmental Compliance Report linked to a Distribution record.
+ * - Pulls delivery status and adulteration test result from the Distribution table
+ * - Accepts CO2, energy, water, and waste impact figures from the request body
+ * - Assigns a unique Report_ID using a timestamp (ECR-{timestamp})
+ * - Inserts the complete report into Environmental_Compliance_Report table
+ * This is triggered from the Compliance Report page in the UI.
+ */
 app.post('/api/compliance-report/generate', authenticateToken, async (req, res) => {
   const { Distribution_ID, Cumulative_Impact_CO2, Footprint_EST, Energy_kJ, Water_Draw_Liters, Waste_Loss } = req.body;
   
@@ -494,7 +546,13 @@ app.post('/api/compliance-report/generate', authenticateToken, async (req, res) 
   }
 });
 
-// Get Compliance Report with Supply Chain Breakdown
+/**
+ * GET /api/compliance-report/:reportId
+ * Fetches a single compliance report plus a full upstream supply chain breakdown.
+ * Traverses the entire chain backwards: Distribution → Refining → Storage → Transport → Purchase
+ * and calculates proportional CO2e / energy contributions per stage.
+ * Used by the Compliance Report page to render the detailed impact breakdown chart.
+ */
 app.get('/api/compliance-report/:reportId', authenticateToken, async (req, res) => {
   const { reportId } = req.params;
   
@@ -586,9 +644,22 @@ app.get('/api/compliance-report/:reportId', authenticateToken, async (req, res) 
   }
 });
 
-// --- Auto-Reorder Triggers & Alerts ---
+// =============================================================
+// AUTO-REORDER TRIGGER SYSTEM
+// =============================================================
+// Automatically monitors Storage_Batch capacity after every insert.
+// If a tank drops below 500L, a PENDING alert is created in
+// Reorder_Alerts so warehouse managers can take action.
+// Duplicate alerts for the same batch are suppressed.
 
-// Check and create reorder alert when tank level falls below threshold
+/**
+ * checkAndCreateReorderAlert()
+ * Looks up the storage batch by ID, checks its current capacity
+ * against the 500L threshold, and creates a LOW_STOCK or CRITICAL
+ * alert if no PENDING alert already exists for that batch.
+ *
+ * @param batchId - The Batch_ID of the Storage_Batch just inserted/updated
+ */
 const checkAndCreateReorderAlert = async (batchId: string) => {
   try {
     const batchResults: any = await query('SELECT * FROM Storage_Batch WHERE Batch_ID = ?', [batchId]);
@@ -772,7 +843,17 @@ app.post('/api/errors/validate-and-snapshot', authenticateToken, async (req, res
   }
 });
 
-// Ledger Route
+// =============================================================
+// TRANSACTION LEDGER ROUTES
+// =============================================================
+
+/**
+ * GET /api/ledger
+ * Returns all Transaction_Ledger entries in descending order (newest first).
+ * Used by the Ledger page in the UI to display the full immutable audit trail.
+ * Each row contains: table name, record ID, operation type, old/new data,
+ * SHA-256 hash, HMAC signature, chain link, and the user who performed it.
+ */
 app.get('/api/ledger', authenticateToken, async (req, res) => {
   try {
     const rows = await query('SELECT * FROM Transaction_Ledger ORDER BY Transaction_ID DESC');
@@ -783,7 +864,16 @@ app.get('/api/ledger', authenticateToken, async (req, res) => {
   }
 });
 
-// Verify Ledger Integrity
+/**
+ * GET /api/ledger/verify
+ * Triggers a full cryptographic audit of the Transaction_Ledger.
+ * Delegates to verifyLedger() in ledger.ts which checks:
+ *   1. SHA-256 hash integrity  (was New_Data tampered with?)
+ *   2. HMAC signature validity (was the entry forged?)
+ *   3. Hash chain continuity  (was a record injected or deleted?)
+ * Returns HTTP 200 if all records are valid, HTTP 400 with detailed
+ * per-record failure info if any tampering is detected.
+ */
 app.get('/api/ledger/verify', authenticateToken, async (req, res) => {
   try {
     const result = await verifyLedger();
